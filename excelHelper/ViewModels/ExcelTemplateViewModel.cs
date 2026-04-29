@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Data;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Windows;
 using ExcelDataReader;
@@ -19,6 +20,7 @@ namespace excelHelper.ViewModels
         private string _filePath = string.Empty;
         private string _templateText = string.Empty;
         private string _previewText = string.Empty;
+        private string _selectedSheetName = string.Empty;
         private DataSet? _dataSet;
 
         public ExcelTemplateViewModel()
@@ -52,6 +54,19 @@ namespace excelHelper.ViewModels
             set => SetProperty(ref _previewText, value);
         }
 
+        public string SelectedSheetName
+        {
+            get => _selectedSheetName;
+            set
+            {
+                if (SetProperty(ref _selectedSheetName, value))
+                {
+                    OnSelectedSheetChanged();
+                }
+            }
+        }
+
+        public ObservableCollection<string> SheetNames { get; } = new();
         public ObservableCollection<string> ColumnNames { get; } = new();
 
         public DelegateCommand SelectFileCommand { get; }
@@ -86,25 +101,41 @@ namespace excelHelper.ViewModels
                     }
                 });
 
-                var dataTable = _dataSet.Tables.Count > 0 ? _dataSet.Tables[0] : null;
-                if (dataTable == null || dataTable.Columns.Count == 0)
+                SheetNames.Clear();
+                foreach (DataTable table in _dataSet.Tables)
                 {
-                    MessageBox.Show("Excel文件中没有数据", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
-                    return;
+                    SheetNames.Add(table.TableName);
                 }
 
-                ColumnNames.Clear();
-                foreach (DataColumn column in dataTable.Columns)
+                if (SheetNames.Count > 0)
                 {
-                    ColumnNames.Add(column.ColumnName);
+                    SelectedSheetName = SheetNames[0];
                 }
-
-                UpdatePreview();
             }
             catch (Exception ex)
             {
                 MessageBox.Show($"读取Excel文件失败：{ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
             }
+        }
+
+        private void OnSelectedSheetChanged()
+        {
+            if (_dataSet == null || string.IsNullOrEmpty(SelectedSheetName)) return;
+
+            var dataTable = _dataSet.Tables[SelectedSheetName];
+            if (dataTable == null || dataTable.Columns.Count == 0)
+            {
+                ColumnNames.Clear();
+                return;
+            }
+
+            ColumnNames.Clear();
+            foreach (DataColumn column in dataTable.Columns)
+            {
+                ColumnNames.Add(column.ColumnName);
+            }
+
+            UpdatePreview();
         }
 
         private void InsertColumn(string? columnName)
@@ -142,7 +173,7 @@ namespace excelHelper.ViewModels
         private List<string> GenerateText(int maxRows = int.MaxValue)
         {
             var results = new List<string>();
-            var dataTable = _dataSet!.Tables.Count > 0 ? _dataSet.Tables[0] : null;
+            var dataTable = _dataSet?.Tables[SelectedSheetName];
             if (dataTable == null) return results;
 
             for (var i = 0; i < dataTable.Rows.Count && results.Count < maxRows; i++)
